@@ -1,1 +1,61 @@
 # ColonCancer-Research
+
+[Open the notebook in Google Colab](https://colab.research.google.com/github/hossamwaleed/ColonCancer-Research/blob/main/ColonCancer_Implementation.ipynb)
+
+The Colab notebook contains the completed analysis code and an independent
+Phase 17 section for the patch policy explicitly approved on 2026-12-23.
+Run section 1 to mount Drive, then section 17 only. Do not use **Run all**.
+The new section does not require rerunning preprocessing or comparisons.
+
+Phase 17 uses native 224 × 224 RGB patches, stride 224, `keep_all`, and an
+edge-anchored final window. Only source dimensions below 224 receive white
+padding, placed on the right/bottom. Patches are lossless PNGs without resizing,
+augmentation, EXIF rotation or color normalization.
+
+The standalone implementation requires Python and `Pillow==13.0.0`:
+
+```powershell
+python phase17_patches.py --dataset '<original dataset root>' --split 'D:\Dataset_Splits\run_4c32abb959757b67' --review 'D:\Patch_Policy_Review\review_v1.0_20261223T175037484602Z' --output-root 'outputs\Phase17'
+```
+
+Each invocation creates a new run directory. Fixed split artifacts are verified
+against Phase 16 fingerprints and snapshotted without modifying the inputs.
+Every original source column remains in `patch_manifest.csv`; `relative_path`
+and `sha256` refer to the **original image**. `patch_relative_path`,
+`patch_file_sha256` and `patch_rgb_sha256` identify the generated patch. Patch
+paths are relative to the run directory, including in model manifests.
+
+UNI2-h and Virchow2 share the physical PNGs and have byte-identical manifests
+under `models/`. No encoder preprocessing or inference occurs in Phase 17.
+
+Quality control reopens every PNG, compares all valid source pixels and white
+padding, and reconstructs every original image exactly. It checks complete
+frame coverage, edge overlap, IDs, source provenance, fixed split membership,
+class/magnification counts, Phase 16 training counts, original integrity after
+generation and immutable input fingerprints. Identical pixel groups are
+reported without deleting patches or changing splits.
+
+Inspect `qc_report.md`, `qc_report.json`, `source_qc.csv`,
+`split_class_magnification_summary.csv`, `duplicate_pixel_groups.csv` and
+`errors.csv`. `output_hashes.json` fingerprints all outputs. `COMPLETE.json`
+appears only when all generation and QC checks pass. An interrupted or failed
+run must not be treated as complete. Nothing starts subsequent phases.
+
+Synthetic checks cover anchoring, coverage gaps, padding, color conversion,
+unsafe paths, deterministic IDs, full generation/readback, corruption detection,
+manifest tampering and withholding completion after a QC failure:
+
+```powershell
+python -m unittest discover -s . -p test_phase17_patches.py -v
+```
+
+After changing `phase17_patches.py`, run `node tools/embed_phase17.cjs` to keep
+the notebook's independent Phase 17 implementation synchronized.
+
+The completed local Phase 17 run generated **30,398 PNG patches** from all
+1,899 fixed-split sources: 21,278 training, 4,560 validation and 4,560 test.
+All patches passed pixel readback and all sources passed exact reconstruction;
+the QC report contains zero errors. Evidence is under
+[`reports/phase17/patches_v1.0_20261223T185220741645Z`](reports/phase17/patches_v1.0_20261223T185220741645Z).
+This records a local execution; the notebook's Colab section writes to Drive
+when explicitly run there. Large generated images remain outside Git history.

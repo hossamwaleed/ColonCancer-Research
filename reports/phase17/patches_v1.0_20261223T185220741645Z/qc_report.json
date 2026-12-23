@@ -1,0 +1,39 @@
+{
+  "status": "complete",
+  "version": "1.0",
+  "policy_approved": true,
+  "source_counts": {
+    "test": 285,
+    "train": 1329,
+    "validation": 285
+  },
+  "patch_counts": {
+    "test": 4560,
+    "train": 21278,
+    "validation": 4560
+  },
+  "unique_patch_ids": 30398,
+  "total_patches": 30398,
+  "source_qc_passed": 1899,
+  "patches_reopened_for_pixel_qc": 30398,
+  "padded_patches": 0,
+  "repeated_source_pixels_from_documented_overlap": 309301248,
+  "source_mtime_differences_from_saved_copy": 1013,
+  "shared_model_manifests_byte_identical": true,
+  "error_count": 0,
+  "duplicate_pixel_groups": 0,
+  "cross_split_duplicate_pixel_groups": 0,
+  "patient_independence_established": false,
+  "tissue_detector_used": false,
+  "mask_analysis_repeated": false,
+  "encoder_weights_loaded": false,
+  "feature_extraction": false,
+  "classification": false,
+  "elapsed_seconds": 1072.1809109000023,
+  "finished_utc": "2026-12-23T19:10:09.433033+00:00",
+  "software": {
+    "python": "3.13.1",
+    "Pillow": "13.0.0"
+  },
+  "output_directory": "E:\\CRC-HGD-v1 A Histopathological Image Dataset for Grading Colorectal Cancer\\ColonCancer-Research\\ColonCancer-Research\\outputs\\Phase17\\patches_v1.0_20261223T185220741645Z"
+}

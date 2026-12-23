@@ -1,0 +1,35 @@
+{
+  "approved_by": "user",
+  "approval_recorded_date": "2026-12-23",
+  "approved_policy": {
+    "native_patch_size": [
+      224,
+      224
+    ],
+    "stride": [
+      224,
+      224
+    ],
+    "window_selection": "keep_all",
+    "edge_handling": "anchor_last_full_window",
+    "padding_rgb": [
+      255,
+      255,
+      255
+    ],
+    "padding_placement": "right_and_bottom_only",
+    "padding_condition": "source_dimension_smaller_than_224_only",
+    "coordinates": "original_decoded_pixel_frame; xyxy; exclusive_right_bottom",
+    "shared_encoders": [
+      "uni2_h",
+      "virchow2"
+    ],
+    "output_format": "lossless_RGB_PNG",
+    "resize": false,
+    "augmentation": false,
+    "exif_transpose": false,
+    "stain_normalization": false,
+    "foreground_filtering": false
+  },
+  "instruction": "Proceed with Phase 17: actual patch generation and quality control only. Preserve all original images, fixed split assignments, class labels, and source provenance. Do not extract features, load encoder weights, train classifiers, or start subsequent phases."
+}
