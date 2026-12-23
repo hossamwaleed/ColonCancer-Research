@@ -2,6 +2,17 @@
 
 [Open the notebook in Google Colab](https://colab.research.google.com/github/hossamwaleed/ColonCancer-Research/blob/main/ColonCancer_Implementation.ipynb)
 
+The active project now targets **four classes including Normal**. Frozen
+feature extraction is deferred. Read [the four-class audit and execution
+plan](FOUR_CLASS_EXPANSION.md), then run section 1 and **Four-class expansion
+— A1** at the end of the notebook only. A1 audits Normal and builds a
+provisional registry on Drive; it stops before any new split or patches.
+The existing evidence contains only eight Normal images in two unverified
+filename groups, so a defensible three-partition split cannot be assumed.
+
+The following Phase 17 instructions describe the preserved **historical
+three-class experiment**, not a completed four-class dataset.
+
 The Colab notebook contains the completed analysis code and an independent
 Phase 17 section for the patch policy explicitly approved on 2026-12-23.
 Run section 1 to mount Drive, then section 17 only. Do not use **Run all**.
