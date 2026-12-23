@@ -2,13 +2,18 @@
 
 [Open the notebook in Google Colab](https://colab.research.google.com/github/hossamwaleed/ColonCancer-Research/blob/main/ColonCancer_Implementation.ipynb)
 
-The active project now targets **four classes including Normal**. Frozen
-feature extraction is deferred. Read [the four-class audit and execution
-plan](FOUR_CLASS_EXPANSION.md), then run section 1 and **Four-class expansion
-— A1** at the end of the notebook only. A1 audits Normal and builds a
-provisional registry on Drive; it stops before any new split or patches.
-The existing evidence contains only eight Normal images in two unverified
-filename groups, so a defensible three-partition split cannot be assumed.
+The active implementation is **Phase 21: preprocessing and paired multiscale
+views**, with unresolved Normal-source scientific constraints. Read
+[Phase 21 execution instructions](PHASE21_EXECUTION.md), then run section 1
+and **Phase 21** at the end of the notebook only. Do not use Run all. Real
+generation is Colab-only; local tests are synthetic. The section generates
+full-field globals for the existing fixed-split grades and reuses their
+verified Phase 17 locals. It does not allocate unassigned Normal images,
+load encoders, normalize stains or claim a validated four-class dataset.
+
+The earlier [four-class audit plan](FOUR_CLASS_EXPANSION.md) remains available
+as historical context. Do not rerun that audit to execute Phase 21. Existing
+Normal identity/grouping and source-bias limitations remain unresolved.
 
 The following Phase 17 instructions describe the preserved **historical
 three-class experiment**, not a completed four-class dataset.
