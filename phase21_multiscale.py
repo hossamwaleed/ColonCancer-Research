@@ -243,6 +243,11 @@ def record_registry(fixed, excluded, external, reference):
 
 
 def inspect_inputs(project, norm_audit):
+    require((Path(norm_audit)/"AUDIT_COMPLETE.json").is_file(),
+            "NORM audit is absent on Drive. Use the Phases 22-31 setup and 'Recover the missing NORM audit' cell "
+            "to restore or reuse explicitly located verified reports, or explicitly rebuild the unavailable audit; "
+            "set its actual resulting audit path before rerunning Phase 21; "
+            "or run independent Phase 22 for the fixed three-grade scope. No newest-run fallback.")
     results = project / "Results"
     paths = {"split": results/"Dataset_Splits/run_4c32abb959757b67",
         "preprocess": results/"Preprocessing/v1.1_20261223T155112310981Z",

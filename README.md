@@ -2,7 +2,21 @@
 
 [Open the notebook in Google Colab](https://colab.research.google.com/github/hossamwaleed/ColonCancer-Research/blob/main/ColonCancer_Implementation.ipynb)
 
-The active implementation is **Phase 21: preprocessing and paired multiscale
+The active preparation workflow is **Phases 22–31**, implemented in the existing
+notebook and the `prefeature/` modules. Follow
+[the sequential execution and approval guide](PREFEATURE_EXECUTION.md).
+All code is available; real research-data execution is left to sequential Colab
+cells. Gates restrict execution and decisions, not availability of later code.
+The recovery cell reuses explicitly located NORM audit reports with hashes or
+offers an explicit Colab rebuild if they are unavailable. Dataset-derived audit
+inventories and images are excluded from this code push.
+No encoders, weights, embeddings, fusion or target classifier
+are included. Earlier validated outputs remain unchanged.
+
+The following Phase21 section is preserved as historical context. The new
+Phase22 wrapper can complete or verify its grade-only scope independently.
+
+The earlier implementation is **Phase 21: preprocessing and paired multiscale
 views**, with unresolved Normal-source scientific constraints. Read
 [Phase 21 execution instructions](PHASE21_EXECUTION.md), then run section 1
 and **Phase 21** at the end of the notebook only. Do not use Run all. Real
