@@ -14,7 +14,8 @@ def build():
     notebook_path = ROOT/"ColonCancer_Implementation.ipynb"
     notebook = json.loads(notebook_path.read_text(encoding="utf-8"))
     notebook["cells"] = [c for c in notebook["cells"] if not c.get("metadata", {}).get("prefeature_generated")]
-    files = [ROOT/"phase21_multiscale.py", ROOT/"audit_crc_val_norm.py", ROOT/"test_prefeature.py", *sorted((ROOT/"prefeature").glob("*.py"))]
+    files = [ROOT/"phase17_patches.py", ROOT/"phase21_multiscale.py", ROOT/"audit_crc_val_norm.py",
+             ROOT/"test_prefeature.py", ROOT/"test_research_extension.py", *sorted((ROOT/"prefeature").glob("*.py"))]
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as z:
         for path in files:
@@ -71,7 +72,11 @@ from prefeature.core import approve, guard
 print("Preparation code loaded; no research images processed.", "NumPy", np.__version__, "Pillow", PIL.__version__)
 ''', "setup")
     add("code", '''# Edit every path BEFORE the first processing phase. No automatic latest-run search.
-PREP_CFG = default_config("/content/drive/MyDrive/ColonCancer_Research", run_id="prep_v1_20261224_01")
+PREP_CFG = default_config("/content/drive/MyDrive/ColonCancer_Research", run_id="SET_EXPLICIT_RUN_ID")
+# The active Normal source is now Chaoyang. Existing CRC-VAL records remain historical.
+# PREP_CFG["chaoyang_root"] = "/content/drive/MyDrive/ColonCancer_Research/Dataset/Chaoyang"
+# PREP_CFG["chaoyang_identity_csv"] = "/content/drive/MyDrive/ColonCancer_Research/verified_chaoyang_identities.csv"
+# PREP_CFG["verified_metadata_csv"] = "/content/drive/MyDrive/ColonCancer_Research/verified_all_source_metadata.csv"
 # PREP_CFG["patch_root"] = "/content/drive/MyDrive/ColonCancer_Research/outputs/Phase17/patches_v1.0_20261223T185220741645Z"
 # PREP_CFG["existing_phase21_run"] = "/content/drive/MyDrive/ColonCancer_Research/Results/Phase21_Preprocessing_Multiscale/EXACT_SUCCESSFUL_RUN"
 # PREP_CFG["verified_metadata_csv"] = "/content/drive/MyDrive/ColonCancer_Research/verified_metadata.csv"
@@ -100,7 +105,9 @@ Phase22's grade scope is independent; Phase23 and external analyses require the 
     add("code", '''# Prefer the explicit path of a previous accessible audit. No public dataset-report download.
 SAVED_NORM_REPORTS = None  # e.g. "/content/drive/MyDrive/EXACT/previous/audit_run"
 REBUILD_MISSING_NORM_AUDIT = False  # opt in only if saved reports are unavailable
-if not (Path(PREP_CFG["norm_audit_root"])/"AUDIT_COMPLETE.json").exists():
+if PREP_CFG.get("normal_source") == "Chaoyang":
+    print("CRC-VAL recovery skipped: active source is Chaoyang; use the explicit Chaoyang audit cell.")
+elif not (Path(PREP_CFG["norm_audit_root"])/"AUDIT_COMPLETE.json").exists():
     _confirmation = input("Type REBUILD MISSING NORM AUDIT if explicitly opting in: ").strip() if REBUILD_MISSING_NORM_AUDIT else ""
     _recovered = recover_norm_audit(PREP_CFG, SAVED_NORM_REPORTS, REBUILD_MISSING_NORM_AUDIT, _confirmation)
     print("Verified audit path:", _recovered)
@@ -122,7 +129,9 @@ subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", str(PREP_COD
         "28": ("Separate four-class split — conditional", "Requires explicit Gate2 permission AND a non-NO-GO design, labels and grouping. Preserves old grade split. Produces separate source/derived/virtual-patch assignments, not physical patch copies. A three-grade-only decision skips this phase."),
         "29": ("Training-only augmentation policy", "Shared global/local D4 and coordinate transforms; representative previews only. Validation/test identity. No full augmented dataset."),
         "30": ("Model input contracts and deterministic loaders", "Saved exact model configs; no weights or inference. RGB→float32 CHW→mean/std once. Ragged-bag collation and optional approved four-class virtual patch loaders. Review model_input_contracts.json and loader_tests.csv."),
-        "31": ("Final independent-track quality gates", "Readiness checklist, master report, storage/compute assumptions; each track assessed separately. Review final_readiness_report.md, final_readiness.xlsx and pre_feature_extraction_master_report.md. STOP at Gate3; no extraction code follows.")}
+        "31": ("Final independent-track quality gates", "Readiness checklist, master report, storage/compute assumptions; each track assessed separately. Review final_readiness_report.md, final_readiness.xlsx and pre_feature_extraction_master_report.md. STOP at Gate3 before manually invoking Phase32.")}
+    add("markdown", "## Chaoyang integration — explicit audit before Phase23\n\nInspect the local README and JSONs; only label 0 enters the four-class candidate registry. The audit records all labels, unreadable files, duplicates, original partition overlap and unknown patient counts. This is real-data processing only when you manually execute the next cell. Group IDs require verified evidence; original train/test is not the experiment split. CRC-VAL audit recovery above is only for the historical CRC-VAL adapter.\n", "chaoyang-description")
+    add("code", 'if PREP_CFG.get("normal_source") == "Chaoyang":\n    CHAOYANG_AUDIT = execute_selected_phase("chaoyang")\n', "chaoyang-audit")
     for phase in ("22", "23", "24_screen", "25", "24_apply", "26", "27", "28", "29", "30", "31"):
         title, detail = details[phase]
         add("markdown", f"## Phase {phase.replace('_', ' ')} — {title}\n\n{detail}\n", "description-"+phase.replace("_", "-"))
@@ -174,9 +183,52 @@ else:
 # approve(run_root(PREP_CFG), 3, reviewer="YOUR NAME",
 #     decision={"tracks": ["three_grade_global_local"], "rationale": "WRITE FINAL REVIEW"},
 #     confirmation="I APPROVE GATE 3")
-print("STOP. No model weights, feature extraction, fusion or final classifier is implemented.")
+print("STOP. Review Gate3. Later extraction/training cells require explicit manual invocation.")
 '''
             add("code", text, "approval-example-"+str(gate))
+    add("markdown", """# Phases 32–36 — manual feature extraction, training and reporting
+
+Read `RESEARCH_EXECUTION.md`. Nothing in these cells has been executed by the code modification session.
+Run each stage separately only after reviewing and recording all applicable gates. Do not use Run all.
+The primary fallback is independent three-grade global/local. Four-class experiments remain blocked
+without verified groups and explicit scientific approvals. A patch-only track pools UNI patch features;
+it does not create or claim whole-field UNI features.
+""", "experiments-intro")
+    add("code", '''# Manual dependency installation ONLY. No models instantiated by installation/import.
+# First choose the CUDA-compatible torch/torchvision versions for your Colab runtime.
+%pip -q install "timm>=1.0.15,<2" "safetensors>=0.4" "scikit-learn>=1.4,<2"
+import os
+os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+from prefeature.features import default_experiment, checkpoint_contract
+from prefeature.pipeline import run_phase
+EXPERIMENT_CFG = default_experiment(str(run_root(PREP_CFG)))
+# Edit run_id and checkpoint paths before the first experiment stage.
+# EXPERIMENT_CFG["run_id"] = "YOUR_NEW_EXPERIMENT_ID"
+# EXPERIMENT_CFG["checkpoints"] = {
+#     "uni2_h": {"directory": "/content/drive/MyDrive/ColonCancer_Research/Checkpoints/uni2_h/EXACT_REVISION",
+#                "snapshot_sha256": "SHA256_OF_SNAPSHOT_JSON"},
+#     "virchow2": {"directory": "/content/drive/MyDrive/ColonCancer_Research/Checkpoints/virchow2/EXACT_REVISION",
+#                  "snapshot_sha256": "SHA256_OF_SNAPSHOT_JSON"}}
+# T4: fp16, start with batch sizes 1–4. L4/A100: optionally bf16 after capability check.
+# EXPERIMENT_CFG["batch_size"] = {"uni2_h": 2, "virchow2": 4}
+# EXPERIMENT_CFG["track"] = "three_grade_global_local"
+# EXPERIMENT_CFG["device"] = "cpu"; EXPERIMENT_CFG["precision"] = "fp32"  # optional CPU execution
+def execute_experiment_phase(name):
+    if input(f"Type RUN PHASE {name} to execute ONLY this stage: ").strip() != f"RUN PHASE {name}":
+        raise RuntimeError("No experiment executed")
+    result = run_phase(name, EXPERIMENT_CFG)
+    print("Output:", result, "Review before continuing.")
+    return result
+''', "experiments-config")
+    for phase, description in (("32", "Frozen UNI2-h/Virchow2 extraction, tissue/quality patch selection, per-view cache and image pooling"),
+                               ("33", "Aligned global/local/concatenation/normalized-concatenation representations"),
+                               ("34", "Train linear and MLP candidates; early stopping and model selection use validation only"),
+                               ("35", "Evaluate the sealed validation-selected models once on test; preserve uncertainty blockers and error analysis"),
+                               ("36", "Ablations, fusion contribution, source-bias report and final methodology limitations")):
+        add("markdown", f"## Phase {phase} — {description}\n", "experiment-description-"+phase)
+        add("code", f'EXPERIMENT_{phase} = execute_experiment_phase("{phase}")\n', "experiment-run-"+phase)
+    add("markdown", "## Optional training-only grouped CV and sensitivity\n\nPrespecify these analyses before inspecting test outcomes. Grouped CV refuses unknown identities or too few independent groups per class. Normalization sensitivity requires separate approved preparation runs; patch-selection sensitivity uses separate immutable experiment configurations. `sensitivity_comparison` only compares identical sealed test cohorts and never selects models.\n", "experiments-sensitivity")
+    add("code", '# Optional, deliberately uncomment only for a prespecified valid analysis.\n# CV_OUTPUT = execute_experiment_phase("34_cv")\n# from prefeature.experiments import sensitivity_comparison\n# sensitivity_comparison(["EXACT_RUN_A", "EXACT_RUN_B"], "NEW_REPORT_PATH.json")\n', "experiments-optional")
     notebook_path.write_text(json.dumps(notebook, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
     print(f"Notebook: {len(notebook['cells'])} cells; embedded bundle SHA256 {fingerprint}")
 

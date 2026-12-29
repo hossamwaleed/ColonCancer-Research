@@ -334,7 +334,7 @@ class PipelineTests(Fixture):
             c.table(root/"phase22"/name, [])
         c.approve(root, 2, "Synthetic tester", {"experimental_design": "four_class_patch", "create_four_class_split": True,
                   "label_review": "approved", "acknowledged_limitations": "synthetic test only"}, "I APPROVE GATE 2")
-        with patch.object(p, "inputs", return_value=([], {}, specs(), {})):
+        with patch.object(p, "inputs", return_value=([], {}, specs(), {})), patch.object(p, "_gate1", return_value={"normalization_method": "none"}):
             output = p.phase28(cfg)
         split = c.rows(output/"four_class_split_manifest.csv")
         self.assertEqual(len(split), 48)

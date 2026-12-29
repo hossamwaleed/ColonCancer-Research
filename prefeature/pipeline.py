@@ -31,6 +31,8 @@ def default_config(project="/content/drive/MyDrive/ColonCancer_Research", run_id
         "review_root": str(p/"Results/Patch_Policy_Review/review_v1.0_20261223T175037484602Z"),
         "norm_audit_root": str(p/"Results/CRC_VAL_NORM_Audit/audit_v1.0_20261223T213357030367Z"),
         "existing_phase21_run": None, "verified_metadata_csv": None,
+        "normal_source": "Chaoyang", "chaoyang_root": str(p/"Dataset/Chaoyang"),
+        "chaoyang_identity_csv": None, "chaoyang_near_hamming": 8, "chaoyang_near_rmse": .08,
         "expected_sources": dict(legacy.EXPECTED_SOURCES), "expected_locals": dict(legacy.EXPECTED_LOCALS),
         "seed": 2026, "screen_per_class_magnification": 2, "screen_methods": ["none", "reinhard", "macenko", "vahadane"],
         "reference_source_id": None, "screen_max_side": 512, "preview_external_count": 8,
@@ -49,7 +51,9 @@ def run_root(cfg):
     require(cfg["run_id"] != "SET_EXPLICIT_RUN_ID" and cfg["run_id"] and
             all(c.isalnum() or c in "_-" for c in cfg["run_id"]), "Choose an explicit safe run_id")
     root = Path(cfg["output_root"]).resolve()/cfg["run_id"]
-    for key in ("dataset_root", "norm_root", "split_root", "patch_root", "preprocess_root", "review_root", "norm_audit_root"):
+    for key in ("dataset_root", "norm_root", "split_root", "patch_root", "preprocess_root", "review_root", "norm_audit_root", "chaoyang_root"):
+        if key not in cfg:
+            continue
         protected = Path(cfg[key]).resolve()
         require(root != protected and protected not in root.parents and root not in protected.parents,
                 f"Output overlaps protected input: {key}")
@@ -68,9 +72,16 @@ def preflight(cfg):
     for key, name in (("dataset_root", None), ("norm_root", None), ("split_root", "COMPLETE.json"),
                       ("patch_root", "COMPLETE.json"), ("preprocess_root", "COMPLETE.json"),
                       ("review_root", "integrity_report.json"), ("norm_audit_root", "AUDIT_COMPLETE.json")):
+        if cfg.get("normal_source", "CRC-VAL") == "Chaoyang" and key in {"norm_root", "norm_audit_root"}:
+            continue
         path = Path(cfg[key])/(name or "")
         results.append({"input": key, "path": str(path), "exists": path.exists(),
                         "resolution": "restore an explicit accessible saved audit or explicitly rebuild the missing audit" if key == "norm_audit_root" and not path.exists() else "set the explicit existing path; no newest-run discovery"})
+    if cfg.get("normal_source", "CRC-VAL") == "Chaoyang":
+        for name in ("train.json", "test.json", "README.md", "train", "test"):
+            path = Path(cfg["chaoyang_root"])/name
+            results.append({"input": "chaoyang_root", "path": str(path), "exists": path.exists(),
+                            "resolution": "Supply the existing downloaded Chaoyang folder; no download is performed"})
     return results
 
 
@@ -211,7 +222,24 @@ def inputs(cfg, need_norm=False):
                          "source_dataset": "CRC-HGD-v1", "class_label": r["grade_label"],
                          "phase21_status": "eligible_fixed_split_grade", "physical_mpp": "unknown",
                          "physical_scale_verified": False, "original_path": str(safe(cfg["dataset_root"], r["relative_path"]))})
-    if need_norm:
+    if need_norm and cfg.get("normal_source", "CRC-VAL") == "Chaoyang":
+        folder = Path(cfg["output_root"])/cfg["run_id"]/"chaoyang_audit"
+        verify(folder)
+        pin(folder/"COMPLETE.json")
+        audit_summary = load(folder/"audit_summary.json")
+        for path, expected in audit_summary["input_fingerprints"].items():
+            pin(path, expected)
+        audited = {r["source_image_id"]: r for r in rows(folder/"combined_duplicate_registry.csv")}
+        for r in registry:
+            a = audited[r["source_image_id"]]
+            require(a["sha256"] == r["sha256"], "Audited grade bytes differ")
+            r.update({k: a[k] for k in ("rgb_sha256", "candidate_grouping_identifier")})
+            r["leakage_group_id"] = a["candidate_grouping_identifier"]
+        normals = rows(folder/"normal_inventory.csv")
+        for r in normals:
+            r["leakage_group_id"] = r["candidate_grouping_identifier"]
+        registry.extend(normals)
+    elif need_norm:
         folder = Path(cfg["norm_audit_root"])
         require((folder/"AUDIT_COMPLETE.json").exists(), "NORM audit missing: run the explicit restore_norm_audit cell; no repeated audit required")
         _, index = _prior_index(folder, "norm")
@@ -239,6 +267,8 @@ def inputs(cfg, need_norm=False):
         require(len({r["source_image_id"] for r in metadata}) == len(metadata), "Repeated metadata ID")
         lookup = {r["source_image_id"]: r for r in registry}
         for m in metadata:
+            if not need_norm and m["source_image_id"] not in lookup:
+                continue  # External identities are checked in the combined registry.
             require(m["source_image_id"] in lookup and m.get("verification_status") == "verified"
                     and m.get("source_reference") and m.get("identity_namespace"), "Verified metadata needs exact ID, evidence and namespace")
             r = lookup[m["source_image_id"]]
@@ -250,11 +280,11 @@ def inputs(cfg, need_norm=False):
                 if m.get(k):
                     r[k] = m[k]
             r["metadata_source_reference"] = m["source_reference"]
-    for field in ("sha256", "leakage_group_id", "verified_patient_id", "verified_slide_id", "verified_sample_id"):
+    for field in ("sha256", "rgb_sha256", "leakage_group_id", "verified_patient_id", "verified_slide_id", "verified_sample_id"):
         assignments = defaultdict(set)
         for r in registry:
             if r.get(field) and r.get("split"):
-                assignments[(r["source_dataset"] if field != "sha256" else "GLOBAL", r[field])].add(r["split"])
+                assignments[(r["source_dataset"] if field.startswith("verified_") else "GLOBAL", r[field])].add(r["split"])
         require(all(len(s) == 1 for s in assignments.values()), f"Existing split leakage in {field}; preserve files and stop")
     return registry, by_source, specs, fingerprints
 
@@ -432,6 +462,15 @@ def _candidate_records(registry):
 
 
 def _overlap_edges(cfg, registry):
+    if cfg.get("normal_source", "CRC-VAL") == "Chaoyang":
+        # Transitive links through non-Normal annotations were already unioned by
+        # the audit. Propagate their guard IDs even when those labels are excluded.
+        if not all(r.get("candidate_grouping_identifier") for r in registry):
+            # Legacy source adapters retain their original overlap-report path.
+            require(not any(r["source_dataset"] == "Chaoyang" for r in registry), "Chaoyang duplicate guard IDs missing")
+        else:
+            groups = _group(registry, "candidate_grouping_identifier")
+            return [(rs[0]["source_image_id"], r["source_image_id"]) for rs in groups.values() for r in rs[1:]]
     # Match the saved audit's key scheme, retaining all strict and loose review edges as precautions.
     mapping = {}
     for r in registry:
@@ -624,23 +663,36 @@ def phase25(cfg):
             "published_dataset_MPP": .5 if ext else "unknown", "image_level_MPP_verified": bool(r.get("mpp_x") and r.get("mpp_y")),
             "larger_registered_source_available": False, "verified_tile_coordinates_available": False,
             "scanner": r.get("scanner", "unknown"), "verified_patient": r.get("verified_patient_id", ""),
-            "source_documentation": "https://zenodo.org/records/1214456" if ext else "existing_CRC_HGD_manifests",
+            "source_documentation": "https://github.com/bupt-ai-cz/HSA-NRL" if r["source_dataset"] == "Chaoyang" else "https://zenodo.org/records/1214456" if ext else "existing_CRC_HGD_manifests",
             "physical_scale_equivalence": "not_established", "reconstructable_larger_field": False})
     decisions = design_decisions(grouped_registry(_candidate_records(registry), _overlap_edges(cfg, registry)))
     table(stage.path/"spatial_compatibility.csv", spatial)
     table(stage.path/"design_comparison.csv", decisions)
     # Explicitly itemize published artifacts; do not assume linked papers imply registered slides are supplied.
-    save(stage.path/"public_source_assessment.json", {
+    assessment = {
         "reviewed_url": "https://zenodo.org/records/1214456", "documentation_review_date": "2026-12-24",
         "published_artifacts": ["CRC-VAL-HE-7K.zip", "NCT-CRC-HE-100K.zip", "NCT-CRC-HE-100K-NONORM.zip"],
         "published_CRC_VAL_dataset_MPP": .5, "published_whole_cohort_patients": 50,
         "NORM_subset_patient_mapping": "not_provided_in_audited_files",
         "larger_registered_Normal_fields_or_WSI_mapping": "not_verified_available; contact authors or supply authoritative mapping",
         "NONORM_archive_is_matched_registered_CRC_VAL_raw_slide_source": False,
-        "missing_metadata_not_inferred": True})
+        "missing_metadata_not_inferred": True}
+    if cfg.get("normal_source", "CRC-VAL") == "Chaoyang":
+        assessment = {"reviewed_url": "https://github.com/bupt-ai-cz/HSA-NRL",
+                      "normal_source": "Chaoyang", "local_annotation_audit": "chaoyang_audit/audit_summary.json",
+                      "physical_scale_equivalence": "not_established", "independent_case_count": "only from verified mappings",
+                      "native_field_policy": "use available original field; no tissue information inferred from resize",
+                      "missing_metadata_not_inferred": True}
+    save(stage.path/"public_source_assessment.json", assessment)
     _unchanged(fps)
     _report(stage, "spatial_harmonization_report.md", "Spatial and multiscale feasibility — Gate 1",
-        "CRC-HGD provides larger fields at filename-recorded 4x/10x/20x/40x; physical MPP remains unverified unless supplied with evidence. Zenodo documents CRC-VAL tiles at 0.5 MPP and the complete cohort at 50 patients; neither maps these NORM filenames to independent cases. The published record provides tile archives, not verified registered larger source regions or a mapping enabling reconstruction. NONORM is a different NCT-CRC-100K derivative, not an interchangeable registered CRC-VAL source. Do not assemble unrelated tiles, invent coordinates, or claim digital resizing changes magnification. Current external tiles cannot provide an independent full-context global/local pair. Variable bag counts and missing views could reveal Normal class. A three-grade global/local track remains distinct; patch-only and hierarchical experiments still require valid Normal grouping, review and source controls. Full four-class global/local remains NO-GO with current spatial evidence. Obtain registered larger Normal fields, patient/slide mappings, MPP/scanner records and grade-adjudicated external tumors. Review design_comparison.csv; these are feasibility decisions, not permission to split. STOP: review Phase23/24_screen/25 and approve Gate1 before full normalization or Phase26.")
+        "See spatial_compatibility.csv for observed dimensions and documented scale; pixel size does not establish MPP equivalence. "
+        "Chaoyang and CRC-VAL are distinct source adapters, never interchangeable. Review public_source_assessment.json for the selected source. "
+        "Use each original field without assembling unrelated tiles or fabricating coordinates. For Chaoyang global/local, verified image-level spatial_source_reference "
+        "and explicit Normal_full_field_review, physical_scale_review and Normal_histology_review are required in Gate1. "
+        "An approximately 512px field remains a smaller available field than CRC-HGD; approval cannot create larger tissue context. "
+        "Unknown patient IDs block patient-safe four-class splits. Variable bag size is never a classifier input; mean pooling does not establish absence of source bias. "
+        "The independent three-grade track remains primary when four-class scientific evidence is inadequate. Review design_comparison.csv; STOP for Gate1.")
     return stage.finish()
 
 
@@ -836,13 +888,19 @@ def phase27(cfg):
     gm = {r["source_image_id"]: r for r in rows(root/"phase22/global_view_manifest.csv")}
     local_counts = Counter(r["source_image_id"] for r in rows(root/"phase22/local_view_manifest.csv"))
     processed = {r["source_image_id"]: r for r in rows(root/"phase24_apply/processed_source_manifest.csv")}
+    policy = _gate1(cfg)
     for r in candidates:
         sid = r["source_image_id"]
         r["global_view_available"] = sid in gm
-        r["local_patch_available"] = bool(local_counts[sid]) or (r["source_dataset"] == "CRC-VAL-HE-7K" and r["eligibility_status"] == "eligible")
+        r["local_patch_available"] = bool(local_counts[sid]) or (r["source_dataset"] in {"CRC-VAL-HE-7K", "Chaoyang"} and r["eligibility_status"] == "eligible")
         r["existing_local_patch_count"] = local_counts[sid]
         r["processed_file_path"] = processed.get(sid, {}).get("processed_path", "")
         r["processed_sha256"] = processed.get(sid, {}).get("processed_sha256", "")
+        if r["source_dataset"] == "Chaoyang" and r["eligibility_status"] == "eligible":
+            # An available digital field is not evidence of equal physical scale.
+            # Both the recorded provenance and an actual review are necessary.
+            r["global_view_available"] = int(r["width"]) >= 448 and int(r["height"]) >= 448
+            r["spatial_provenance_verified"] = bool(r.get("spatial_source_reference")) and policy.get("Normal_full_field_review") == "approved"
     # Evidence flags must be supplied in Gate1 review, not auto-inferred from stain similarity.
     policy = _gate1(cfg)
     decisions = design_decisions(candidates, policy.get("physical_scale_review") == "approved",
@@ -882,6 +940,15 @@ def phase28(cfg):
     candidates = rows(root/"phase27/candidate_four_class_registry.csv")
     try:
         split = split_groups(candidates, cfg["seed"], tuple(cfg["split_ratios"]), cfg["allow_precautionary_four_class_split"])
+        # Old training-fitted stain parameters cannot be applied to a new heldout
+        # cohort containing their fitting reference. Do not silently refit them.
+        method = _gate1(cfg)["normalization_method"]
+        if method != "none":
+            reference = load(root/"phase24_screen/normalization_parameters.json")[method]
+            training_ids = {r["source_image_id"] for r in split if r["split"] == "train"}
+            fitting_ids = {r["source_image_id"] for r in _screen_sources(candidates, cfg)} | {reference["reference_id"]}
+            require(fitting_ids <= training_ids,
+                    "Four-class split moved stain-screen/reference-selection images out of training; use a prespecified new run/design, never tune using test scores")
     except ValueError as exc:
         save(stage.path/"BLOCKED.json", {"status": "no_split_created", "reason": str(exc)})
         raise
@@ -1036,6 +1103,9 @@ def phase30(cfg):
                         patch_tests.append({"model": slug, "split": split, "class_id": label,
                                             "source_id": item["source_image_id"], "status": "passed"})
         table(stage.path/"four_class_patch_loader_tests.csv", patch_tests)
+        from .loaders import prepare_four_class_views
+        prepare_four_class_views(root, stage.path/"four_class_views", specs,
+                                 guard(root, 2)["experimental_design"])
     _unchanged(fps)
     _report(stage, "model_input_preparation_report.md", "Model inputs without encoder loading",
         "Saved Phase15 exact revisions, configuration hashes and specifications are reused and verified. model_input_contracts.json records official settings and the explicit full-field adapter. Crop/resize are not applied twice. Stain policy operates on RGB source images; model mean/std conversion happens exactly once inside the loader. Deterministic NumPy float32 CHW arrays and padded ragged-bag collation are tested without importing or installing torch or timm. All view files passed Phase22; loader testing is representative and clearly labelled. Batch memory is checked before allocation. Source paths, boxes and local IDs travel with each sample. Gate3 remains required before future inference; feature extraction has no implementation in this package.")
@@ -1095,8 +1165,9 @@ def phase31(cfg):
             continue
         # No claim that a split alone supplies missing architecture-specific input validation.
         patch_loader_ok = (root/"phase30/four_class_patch_loader_tests.csv").exists()
-        conditional_ready = (d["design"] in {"four_class_patch", "hierarchical"} and d["decision"] != "NO-GO"
-                             and split_ok and patch_loader_ok and g2 and g2.get("experimental_design") == d["design"])
+        paired_views_ok = (root/"phase30/four_class_views/COMPLETE.json").exists()
+        conditional_ready = (d["design"] in {"four_class_patch", "four_class_global_local", "hierarchical"} and d["decision"] != "NO-GO"
+                             and split_ok and patch_loader_ok and paired_views_ok and g2 and g2.get("experimental_design") == d["design"])
         readiness.append({"design": d["design"], "readiness": "EXPLORATORY_READY_PENDING_GATE3" if conditional_ready else "BLOCKED",
             "evidence": "phase27/experimental_design_decisions.csv",
             "scope": "approved exploratory source-confounded scope only; no source-independent claim" if conditional_ready else "NO-GO evidence blockers" if d["decision"] == "NO-GO" else
@@ -1113,11 +1184,22 @@ def phase31(cfg):
     return stage.finish(readiness=readiness)
 
 
-PHASES = {"22": phase22, "23": phase23, "24_screen": phase24_screen, "24_apply": phase24_apply,
+def phase_chaoyang(cfg):
+    from .chaoyang import audit
+    return audit(cfg)
+
+
+PHASES = {"chaoyang": phase_chaoyang, "22": phase22, "23": phase23, "24_screen": phase24_screen, "24_apply": phase24_apply,
           "24_four_class_apply": lambda cfg: phase24_apply(cfg, four_class=True),
           "25": phase25, "26": phase26, "27": phase27, "28": phase28, "29": phase29, "30": phase30, "31": phase31}
 
 
 def run_phase(name, config):
-    require(name in PHASES, "Unknown phase; there is no extraction phase in this package")
+    if name in {"32", "33"}:
+        from .features import phase32, phase33
+        return {"32": phase32, "33": phase33}[name](config)
+    if name in {"34", "34_cv", "35", "36"}:
+        from .experiments import phase34, phase34_cv, phase35, phase36
+        return {"34": phase34, "34_cv": phase34_cv, "35": phase35, "36": phase36}[name](config)
+    require(name in PHASES, "Unknown phase")
     return PHASES[name](config)

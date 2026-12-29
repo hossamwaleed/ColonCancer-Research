@@ -147,3 +147,60 @@ class PatchDataset:
         return {"image": tensor(d4_image(patch, op), self.spec), "class_id": label,
                 "source_image_id": r["source_image_id"], "patch_id": r["virtual_patch_id"],
                 "split": r["split"], "augmentation_op": op}
+
+
+def prepare_four_class_views(preparation_root, output, specs, design):
+    """Approved four-class inputs using the existing Phase17 native patch geometry.
+
+    Paired fields are enabled only for the reviewed global/local design. Patch
+    experiments pool both encoders on the SAME native patches; UNI patch pooling
+    must never be described as a full-field global representation.
+    """
+    from .core import guard, rows, save, seal, sha, table, verify, digest
+    from phase17_patches import boxes, make_patch
+    from phase21_multiscale import full_field_global
+    root, output = Path(preparation_root), Path(output)
+    guard(root, 1)
+    g2 = guard(root, 2)
+    require(g2.get("experimental_design") == design and g2.get("full_four_class_preprocessing") is True,
+            "Four-class view derivation requires explicit Gate2 preprocessing permission")
+    if (output/"COMPLETE.json").exists():
+        verify(output)
+        return output
+    verify(root/"phase28")
+    verify(root/"phase24_four_class_apply")
+    records = rows(root/"phase28/four_class_split_manifest.csv")
+    normalized = {r["source_image_id"]: r for r in rows(root/"phase24_four_class_apply/processed_source_manifest.csv")}
+    output.mkdir(parents=True, exist_ok=True)
+    global_rows, local_rows = [], []
+    for r in records:
+        sid = r["source_image_id"]
+        processed = normalized[sid]
+        rgb = image(processed["processed_path"], processed["processed_sha256"])
+        require(rgb.size == (int(r["width"]), int(r["height"])), "Processed source geometry changed")
+        base = {**r, "class_id": r["four_class_id"], "source_sha256": r["sha256"],
+                "original_width": rgb.width, "original_height": rgb.height,
+                "normalization_method": processed["method"]}
+        gp = output/"globals"/(digest(sid)+".png")
+        g = {**base, "path": "", "file_sha256": "", "representation_scope": "native_patch_pooling"}
+        if design == "four_class_global_local":
+            glob, _ = full_field_global(rgb, 224, specs["uni2_h"]["resolved_config"]["interpolation"])
+            gp.parent.mkdir(exist_ok=True)
+            glob.save(gp)
+            g.update(path=str(gp), file_sha256=sha(gp), representation_scope="full_available_field")
+        global_rows.append(g)
+        for box in boxes(rgb.width, rgb.height):
+            local_id = digest([sid, list(box)])
+            lp = output/"locals"/(local_id+".png")
+            lp.parent.mkdir(exist_ok=True)
+            patch = make_patch(rgb, box)
+            patch.save(lp)
+            require(image(lp, sha(lp)).tobytes() == patch.tobytes(), "Four-class patch readback failed")
+            local_rows.append({**base, "local_view_id": local_id, "path": str(lp), "file_sha256": sha(lp),
+                               "source_xyxy_native": json.dumps(list(box))})
+    table(output/"global_view_manifest.csv", global_rows)
+    table(output/"local_view_manifest.csv", local_rows)
+    save(output/"view_policy.json", {"design": design, "patch_geometry": "phase17 native224 edge-anchored right/bottom white padding",
+         "original_inputs_unchanged": True, "no_MPP_equivalence_inferred": True})
+    seal(output)
+    return output

@@ -1,5 +1,13 @@
 # ColonCancer-Research
 
+The current code extends the existing preparation workflow through **Phases
+32–36**: frozen UNI2-h/Virchow2 extraction, fusion, classifier training,
+evaluation and reporting. Chaoyang Normal is the default external candidate
+adapter. Follow [manual execution and the precise change log](RESEARCH_EXECUTION.md).
+No real-data computation or real gate approval was performed in this update.
+The earlier preparation-only instructions below describe the preserved stages;
+the new guide supersedes their statements that downstream code is absent.
+
 [Open the notebook in Google Colab](https://colab.research.google.com/github/hossamwaleed/ColonCancer-Research/blob/main/ColonCancer_Implementation.ipynb)
 
 The active preparation workflow is **Phases 22–31**, implemented in the existing

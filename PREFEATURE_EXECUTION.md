@@ -1,5 +1,10 @@
 # Phases 22–31: execution and approval guide
 
+Current extension: [RESEARCH_EXECUTION.md](RESEARCH_EXECUTION.md) covers Chaoyang
+and manual Phases32–36. The default source is now Chaoyang; CRC-VAL audit recovery
+is only for the historical adapter. Existing gate requirements remain in force.
+Statements below that extraction code is absent describe the earlier release.
+
 Open [the existing notebook in Colab](https://colab.research.google.com/github/hossamwaleed/ColonCancer-Research/blob/main/ColonCancer_Implementation.ipynb).
 Run section 1 to mount Drive, then the new **Phases 22–31** section at the end,
 one cell at a time. **Do not use Run all, rerun old splits, or regenerate Phase17.**
